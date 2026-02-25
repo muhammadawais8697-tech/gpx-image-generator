@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GPX Image Generator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        body { font-family: 'Inter', sans-serif; background: #0f172a; color: #e2e8f0; }
+        
+        .brand-blue { color: #1565c0; }
+        .brand-orange { color: #ff6f00; }
+        .bg-brand-blue { background-color: #0d47a1; }
+        .bg-brand-orange { background-color: #ff6f00; }
+        
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.8);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(148, 163, 184, 0.1);
+        }
+        
+        .scene-card {
+            transition: all 0.3s ease;
+            border: 2px solid transparent;
+        }
+        
+        .scene-card:hover { border-color: #ff6f00; }
+        .scene-card.locked { border-color: #10b981; opacity: 0.8; }
+        
+        .prompt-editor {
+            font-family: 'Monaco', 'Menlo', monospace;
+            font-size: 0.875rem;
+            line-height: 1.5;
+        }
+        
+        .loading-spinner {
+            border: 3px solid rgba(255,255,255,0.1);
+            border-left-color: #ff6f00;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin { to { transform: rotate(360deg); } }
+        
+        .dimension-select {
+            background: #1e293b;
+            border: 1px solid #334155;
+            color: #e2e8f0;
+        }
+        
+        .toggle-checkbox:checked {
+            right: 0;
+            border-color: #ff6f00;
+        }
+        .toggle-checkbox:checked + .toggle-label {
+            background-color: #ff6f00;
+        }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <!-- Header -->
+    <header class="border-b border-slate-700 bg-slate-900/50 backdrop-blur-md sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-gradient-to-br from-blue-600 to-orange-500 rounded-lg flex items-center justify-center">
+                    <i class="fas fa-truck text-white text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold text-white">GPX Image Generator</h1>
+                    <p class="text-xs text-slate-400">Realistic logistics photography</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-4">
+                <button onclick="toggleCustomMode()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-sm transition">
+                    <i class="fas fa-magic mr-2"></i>Custom Scene
+                </button>
+                <div class="flex items-center gap-2 text-sm text-slate-400">
+                    <i class="fas fa-cog"></i>
+                    <span>API: <span id="apiStatus" class="text-yellow-500">Not Set</span></span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-6 py-8">
+        
+        <!-- API Configuration -->
+        <section class="glass-panel rounded-xl p-6 mb-6">
+            <h2 class="text-lg font-semibold mb-4 flex items-center gap-2">
+                <i class="fas fa-key brand-orange"></i>
+                API Configuration
+            </h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                    <label class="block text-sm text-slate-400 mb-2">API Provider</label>
+                    <select id="apiType" class="w-full px-4 py-2 bg-slate-800 border border-slate-600 rounded-lg focus:border-orange-500 focus:outline-none">
+                        <option value="sdxl">Stable Diffusion XL (Replicate)</option>
+                        <option value="nanoban">NanoBAN</option>
+                    </select>
+                </div>
+                <div class="md:col-span-2">
+                    <label class="block text-sm text-slate-400 mb-2">API Key</label>
+                    <div class="flex gap-2">
+                        <input type="password" id="apiKey" placeholder="Enter your API key..." 
+                            class="flex-1 px-4 py-2 bg-slate-800 border border-slate-600 rounded-lg focus:border-orange-500 focus:outline-none">
+                        <button onclick="testApiKey()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg transition">
+                            Test
+                        </button>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-1">Your key is stored locally in this session only</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Custom Mode (Hidden by default) -->
+        <section id="customMode" class="hidden glass-panel rounded-xl p-6 mb-6 border-l-4 border-orange-500">
+            <h2 class="text-lg font-semibold mb-4">Custom Scene Generator</h2>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm text-slate-400 mb-2">Describe what you need:</label>
+                    <textarea id="customDescription" rows="3" placeholder="e.g., Forklift operating in a freezer warehouse with blue lighting..."
+                        class="w-full px-4 py-3 bg-slate-800 border border-slate-600 rounded-lg focus:border-orange-500 focus:outline-none"></textarea>
+                </div>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div>
+                        <label class="block text-sm text-slate-400 mb-2">Width</label>
+                        <input type="number" id="customWidth" value="1024" class="w-full px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg">
+                    </div>
+                    <div>
+                        <label class="block text-sm text-slate-400 mb-2">Height</label>
+                        <input type="number" id="customHeight" value="768" class="w-full px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg">
+                    </div>
+                    <div class="col-span-2 flex items-end">
+                        <button onclick="generateCustom()" class="w-full py-2 bg-orange-600 hover:bg-orange-700 rounded-lg font-medium transition">
+                            Generate Custom Image
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div id="customResult" class="mt-4 hidden">
+                <img id="customImage" class="max-w-md rounded-lg border border-slate-600">
+                <div class="mt-2 flex gap-2">
+                    <a id="customDownload" class="px-4 py-2 bg-blue-600 rounded-lg text-sm inline-block" download>Download</a>
+                </div>
+            </div>
+        </section>
+
+        <!-- Article Input -->
+        <section id="articleSection" class="glass-panel rounded-xl p-6 mb-6">
+            <h2 class="text-lg font-semibold mb-4 flex items-center gap-2">
+                <i class="fas fa-file-alt brand-blue"></i>
+                Article Analysis
+            </h2>
+            
+            <div class="mb-4">
+                <textarea id="articleText" rows="6" placeholder="Paste your blog article text here... The AI will analyze it and suggest 5 realistic scenes."
+                    class="w-full px-4 py-3 bg-slate-800 border border-slate-600 rounded-lg focus:border-orange-500 focus:outline-none resize-none"></textarea>
+            </div>
+            
+            <div class="flex flex-wrap items-center justify-between gap-4">
+                <div class="flex items-center gap-4">
+                    <button onclick="analyzeArticle()" class="px-6 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg font-medium transition flex items-center gap-2">
+                        <i class="fas fa-brain"></i>
+                        Analyze Content
+                    </button>
+                    <label class="flex items-center cursor-pointer">
+                        <div class="relative">
+                            <input type="checkbox" id="includeText" class="sr-only">
+                            <div class="w-10 h-6 bg-slate-700 rounded-full shadow-inner"></div>
+                            <div class="dot absolute w-4 h-4 bg-white rounded-full shadow -left-1 -top-1 transition transform translate-x-1 translate-y-2"></div>
+                        </div>
+                        <div class="ml-3 text-sm text-slate-400">Include text overlays</div>
+                    </label>
+                </div>
+                <span id="analysisStatus" class="text-sm text-slate-500"></span>
+            </div>
+        </section>
+
+        <!-- Scenes Editor -->
+        <section id="scenesSection" class="hidden mb-6">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-semibold">Review & Edit Scenes</h2>
+                <div class="flex gap-2">
+                    <button onclick="regenerateAll()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-sm transition">
+                        <i class="fas fa-sync-alt mr-2"></i>Regenerate All
+                    </button>
+                    <button onclick="generateAllImages()" class="px-6 py-2 bg-orange-600 hover:bg-orange-700 rounded-lg font-medium transition">
+                        <i class="fas fa-image mr-2"></i>Generate 5 Images
+                    </button>
+                </div>
+            </div>
+
+            <div id="scenesGrid" class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
+                <!-- Scenes injected here -->
+            </div>
+        </section>
+
+        <!-- Results -->
+        <section id="resultsSection" class="hidden">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-semibold">Generated Images</h2>
+                <button onclick="downloadAll()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg text-sm transition">
+                    <i class="fas fa-download mr-2"></i>Download All (ZIP)
+                </button>
+            </div>
+            
+            <div id="resultsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <!-- Results injected here -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center">
+        <div class="text-center">
+            <div class="loading-spinner mx-auto mb-4"></div>
+            <p id="loadingText" class="text-lg font-medium">Analyzing article...</p>
+            <p class="text-sm text-slate-400 mt-2">This may take 30-60 seconds</p>
+        </div>
+    </div>
+
+    <script>
+        let currentScenes = [];
+        let generatedImages = [];
+
+        function toggleCustomMode() {
+            const el = document.getElementById('customMode');
+            el.classList.toggle('hidden');
+            document.getElementById('articleSection').classList.toggle('hidden');
+        }
+
+        function testApiKey() {
+            const key = document.getElementById('apiKey').value;
+            const type = document.getElementById('apiType').value;
+            if (key.length > 10) {
+                document.getElementById('apiStatus').textContent = type.toUpperCase() + ' Ready';
+                document.getElementById('apiStatus').className = 'text-green-500';
+            } else {
+                alert('Please enter a valid API key');
+            }
+        }
+
+        async function analyzeArticle() {
+            const text = document.getElementById('articleText').value;
+            if (!text.trim()) {
+                alert('Please paste article text');
+                return;
+            }
+
+            showLoading('Analyzing content with AI...');
+            
+            // Simulate API call (replace with actual GPT-4 call)
+            setTimeout(() => {
+                // Mock response - in production, call your backend
+                currentScenes = [
+                    {
+                        id: 1,
+                        title: 'Hero Shot',
+                        description: {
+                            positive: 'Commercial logistics photography, modern distribution center exterior at dawn, blue hour lighting, fleet of white delivery trucks and vans at loading docks, worker in orange high-visibility vest, deep blue corrugated metal warehouse architecture, photographed with Canon EOS R5, 24-70mm f/2.8 lens, f/8 aperture, sharp focus, natural realistic tones with deep blue shadow tint',
+                            negative: 'digital art, illustration, 3d render, painting, sketch, blurry, low quality, oversaturated, cartoon, anime, watermark, text, logo, signature'
+                        },
+                        suggested_dimensions: '1920x1080',
+                        locked: false
+                    },
+                    {
+                        id: 2,
+                        title: 'Technology Focus',
+                        description: {
+                            positive: 'Close-up documentary photography of logistics worker hands holding tablet device displaying GPS fleet tracking map, truck dashboard visible in background shallow depth of field, Canon EOS R5 macro detail shot, professional commercial style, natural screen glow, realistic monitor bezels',
+                            negative: 'digital art, illustration, 3d render, painting, blurry, cartoon, watermark, text, logo'
+                        },
+                        suggested_dimensions: '1200x800',
+                        locked: false
+                    },
+                    {
+                        id: 3,
+                        title: 'Operations',
+                        description: {
+                            positive: 'Warehouse interior documentary photography, forklift operator in orange safety vest moving pallet inventory, industrial concrete floor, tall warehouse shelving, motion blur background dynamic action shot, Canon EOS R5 24-70mm, photojournalistic style, natural warehouse lighting',
+                            negative: 'digital art, illustration, 3d render, painting, cartoon, anime, watermark, text, logo, signature'
+                        },
+                        suggested_dimensions: '1600x900',
+                        locked: false
+                    },
+                    {
+                        id: 4,
+                        title: 'Visibility Tools',
+                        description: {
+                            positive: 'Logistics control room photography, multiple monitors displaying fleet tracking dashboard with GPS satellite maps, modern office lighting, over-shoulder shot of operator, realistic screen reflections, Canon EOS R5 commercial photography, sharp monitor text visible',
+                            negative: 'digital art, illustration, 3d render, painting, cartoon, watermark, text overlay, logo, signature'
+                        },
+                        suggested_dimensions: '1200x800',
+                        locked: false
+                    },
+                    {
+                        id: 5,
+                        title: 'Asset Detail',
+                        description: {
+                            positive: 'Macro product photography of GPS tracking device mounted on white truck trailer, security hardware detail, industrial texture focus, anti-theft equipment close-up, Canon EOS R5 100mm macro lens, f/11, sharp detail throughout, commercial equipment photography',
+                            negative: 'digital art, illustration, 3d render, painting, cartoon, watermark, text, logo, blurry'
+                        },
+                        suggested_dimensions: '1200x1200',
+                        locked: false
+                    }
+                ];
+                
+                hideLoading();
+                renderScenes();
+                document.getElementById('scenesSection').classList.remove('hidden');
+            }, 1500);
+        }
+
+        function renderScenes() {
+            const grid = document.getElementById('scenesGrid');
+            grid.innerHTML = currentScenes.map(scene => `
+                <div class="scene-card glass-panel rounded-xl p-4 ${scene.locked ? 'locked' : ''}" id="scene-${scene.id}">
+                    <div class="flex items-center justify-between mb-3">
+                        <div class="flex items-center gap-2">
+                            <span class="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-sm font-bold">${scene.id}</span>
+                            <h3 class="font-medium">${scene.title}</h3>
+                        </div>
+                        <button onclick="toggleLock(${scene.id})" class="text-slate-400 hover:text-white transition">
+                            <i class="fas ${scene.locked ? 'fa-lock text-green-500' : 'fa-lock-open'}"></i>
+                        </button>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="text-xs text-slate-500 uppercase tracking-wider">Dimensions</label>
+                        <select id="dim-${scene.id}" class="dimension-select w-full mt-1 px-3 py-2 rounded-lg text-sm">
+                            <option value="1920x1080" ${scene.suggested_dimensions === '1920x1080' ? 'selected' : ''}>1920x1080 (16:9 Hero)</option>
+                            <option value="1600x900" ${scene.suggested_dimensions === '1600x900' ? 'selected' : ''}>1600x900 (16:9 Standard)</option>
+                            <option value="1200x800" ${scene.suggested_dimensions === '1200x800' ? 'selected' : ''}>1200x800 (3:2 Inline)</option>
+                            <option value="1200x1200" ${scene.suggested_dimensions === '1200x1200' ? 'selected' : ''}>1200x1200 (1:1 Square)</option>
+                            <option value="1080x1920">1080x1920 (9:16 Portrait)</option>
+                        </select>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="text-xs text-slate-500 uppercase tracking-wider flex justify-between">
+                            <span>Prompt (Editable)</span>
+                            <button onclick="resetPrompt(${scene.id})" class="text-xs text-blue-400 hover:text-blue-300">Reset</button>
+                        </label>
+                        <textarea id="prompt-${scene.id}" rows="4" 
+                            class="prompt-editor w-full mt-1 px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-300 focus:border-orange-500 focus:outline-none resize-none"
+                            ${scene.locked ? 'disabled' : ''}>${scene.description.positive}</textarea>
+                    </div>
+                    
+                    <div class="flex gap-2">
+                        <button onclick="previewPrompt(${scene.id})" class="flex-1 py-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-sm transition">
+                            <i class="fas fa-eye mr-1"></i>Preview
+                        </button>
+                        <button onclick="generateSingle(${scene.id})" class="flex-1 py-2 bg-orange-600 hover:bg-orange-700 rounded-lg text-sm font-medium transition" ${scene.locked ? 'disabled' : ''}>
+                            <i class="fas fa-bolt mr-1"></i>Generate
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function toggleLock(id) {
+            const scene = currentScenes.find(s => s.id === id);
+            scene.locked = !scene.locked;
+            renderScenes();
+        }
+
+        function resetPrompt(id) {
+            const scene = currentScenes.find(s => s.id === id);
+            document.getElementById(`prompt-${id}`).value = scene.description.positive;
+        }
+
+        function previewPrompt(id) {
+            const prompt = document.getElementById(`prompt-${id}`).value;
+            alert('Prompt Preview:\n\n' + prompt.substring(0, 300) + '...');
+        }
+
+        async function generateSingle(id) {
+            await generateImages([id]);
+        }
+
+        async function generateAllImages() {
+            const unlocked = currentScenes.filter(s => !s.locked).map(s => s.id);
+            if (unlocked.length === 0) {
+                alert('All scenes are locked. Unlock at least one to generate.');
+                return;
+            }
+            await generateImages(unlocked);
+        }
+
+        async function generateImages(sceneIds) {
+            const apiKey = document.getElementById('apiKey').value;
+            const apiType = document.getElementById('apiType').value;
+            
+            if (!apiKey) {
+                alert('Please enter API key first');
+                return;
+            }
+
+            showLoading(`Generating ${sceneIds.length} images...`);
+            
+            const scenesToGenerate = sceneIds.map(id => {
+                const scene = currentScenes.find(s => s.id === id);
+                return {
+                    ...scene,
+                    edited_prompt: document.getElementById(`prompt-${id}`).value,
+                    dimensions: document.getElementById(`dim-${id}`).value
+                };
+            });
+
+            const payload = {
+                api_type: apiType,
+                api_key: apiKey,
+                scenes: scenesToGenerate,
+                include_text: document.getElementById('includeText').checked,
+                dimensions: Object.fromEntries(sceneIds.map(id => [
+                    `scene_${id}`, 
+                    document.getElementById(`dim-${id}`).value
+                ]))
+            };
+
+            try {
+                const response = await fetch('/api/generate', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload)
+                });
+                
+                const data = await response.json();
+                hideLoading();
+                
+                if (data.results) {
+                    generatedImages = data.results;
+                    renderResults(data.results);
+                    document.getElementById('resultsSection').classList.remove('hidden');
+                }
+            } catch (error) {
+                hideLoading();
+                alert('Generation failed. Check API key and try again.');
+            }
+        }
+
+        function renderResults(results) {
+            const grid = document.getElementById('resultsGrid');
+            grid.innerHTML = results.map((result, idx) => `
+                <div class="glass-panel rounded-xl overflow-hidden">
+                    ${result.url ? `
+                        <div class="aspect-video bg-slate-800 relative group">
+                            <img src="${result.url}" class="w-full h-full object-cover" loading="lazy">
+                            <div class="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition flex items-center justify-center gap-2">
+                                <a href="${result.url}" download class="px-3 py-1 bg-blue-600 rounded text-sm">Download</a>
+                            </div>
+                        </div>
+                        <div class="p-4">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-sm font-medium">Scene ${result.scene_id}</span>
+                                <span class="text-xs text-slate-500">${result.dimensions}</span>
+                            </div>
+                            <p class="text-xs text-slate-400 mb-3 line-clamp-2">${result.prompt_used.substring(0, 100)}...</p>
+                            <div class="flex gap-2">
+                                <button onclick="regenerateSingle(${result.scene_id})" class="flex-1 py-1.5 bg-slate-700 hover:bg-slate-600 rounded text-xs transition">
+                                    <i class="fas fa-redo mr-1"></i>Regen
+                                </button>
+                                <button onclick="editAndRegen(${result.scene_id})" class="flex-1 py-1.5 bg-slate-700 hover:bg-slate-600 rounded text-xs transition">
+                                    <i class="fas fa-edit mr-1"></i>Edit
+                                </button>
+                            </div>
+                        </div>
+                    ` : `
+                        <div class="aspect-video bg-slate-800 flex items-center justify-center text-red-400">
+                            <i class="fas fa-exclamation-triangle mr-2"></i>
+                            Failed
+                        </div>
+                        <div class="p-4">
+                            <p class="text-sm text-red-400">Generation failed</p>
+                            <button onclick="regenerateSingle(${result.scene_id})" class="mt-2 w-full py-1.5 bg-slate-700 rounded text-xs">
+                                Retry
+                            </button>
+                        </div>
+                    `}
+                </div>
+            `).join('');
+        }
+
+        async function regenerateSingle(sceneId) {
+            const apiKey = document.getElementById('apiKey').value;
+            const apiType = document.getElementById('apiType').value;
+            const scene = currentScenes.find(s => s.id === sceneId);
+            
+            showLoading('Regenerating...');
+            
+            const payload = {
+                api_type: apiType,
+                api_key: apiKey,
+                scene: scene,
+                new_prompt: document.getElementById(`prompt-${sceneId}`).value,
+                seed: Math.floor(Math.random() * 1000000)
+            };
+
+            try {
+                const response = await fetch('/api/regenerate', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload)
+                });
+                
+                const data = await response.json();
+                hideLoading();
+                
+                if (data.url) {
+                    // Update in results
+                    const existing = generatedImages.find(r => r.scene_id === sceneId);
+                    if (existing) {
+                        existing.url = data.url;
+                        existing.filename = data.filename;
+                    } else {
+                        generatedImages.push({
+                            scene_id: sceneId,
+                            url: data.url,
+                            filename: data.filename
+                        });
+                    }
+                    renderResults(generatedImages);
+                }
+            } catch (error) {
+                hideLoading();
+                alert('Regeneration failed');
+            }
+        }
+
+        function editAndRegen(sceneId) {
+            const newPrompt = prompt('Edit prompt:', document.getElementById(`prompt-${sceneId}`).value);
+            if (newPrompt) {
+                document.getElementById(`prompt-${sceneId}`).value = newPrompt;
+                regenerateSingle(sceneId);
+            }
+        }
+
+        async function generateCustom() {
+            const apiKey = document.getElementById('apiKey').value;
+            const apiType = document.getElementById('apiType').value;
+            const description = document.getElementById('customDescription').value;
+            const width = parseInt(document.getElementById('customWidth').value);
+            const height = parseInt(document.getElementById('customHeight').value);
+            
+            if (!apiKey || !description) {
+                alert('Please provide API key and description');
+                return;
+            }
+
+            showLoading('Generating custom image...');
+            
+            try {
+                const response = await fetch('/api/custom', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        api_type: apiType,
+                        api_key: apiKey,
+                        description: description,
+                        width: width,
+                        height: height
+                    })
+                });
+                
+                const data = await response.json();
+                hideLoading();
+                
+                if (data.url) {
+                    document.getElementById('customResult').classList.remove('hidden');
+                    document.getElementById('customImage').src = data.url;
+                    document.getElementById('customDownload').href = data.url;
+                }
+            } catch (error) {
+                hideLoading();
+                alert('Generation failed');
+            }
+        }
+
+        async function downloadAll() {
+            const filenames = generatedImages.filter(g => g.filename).map(g => g.filename);
+            if (filenames.length === 0) return;
+            
+            const response = await fetch('/download-all', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({filenames})
+            });
+            
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'gpx_images.zip';
+            a.click();
+        }
+
+        function showLoading(text) {
+            document.getElementById('loadingText').textContent = text;
+            document.getElementById('loadingOverlay').classList.remove('hidden');
+        }
+
+        function hideLoading() {
+            document.getElementById('loadingOverlay').classList.add('hidden');
+        }
+
+        // Toggle switch styling
+        document.getElementById('includeText').addEventListener('change', function() {
+            const dot = this.parentElement.querySelector('.dot');
+            if (this.checked) {
+                dot.classList.add('translate-x-5');
+                dot.parentElement.querySelector('div:nth-child(2)').classList.add('bg-orange-500');
+            } else {
+                dot.classList.remove('translate-x-5');
+                dot.parentElement.querySelector('div:nth-child(2)').classList.remove('bg-orange-500');
+            }
+        });
+    </script>
+</body>
+</html>
