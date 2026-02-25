@@ -336,12 +336,12 @@
                     <div class="mb-3">
                         <label class="text-xs text-slate-500 uppercase tracking-wider">Dimensions</label>
                         <select id="dim-${scene.id}" class="dimension-select w-full mt-1 px-3 py-2 rounded-lg text-sm">
-                            <option value="1920x1080" ${scene.suggested_dimensions === '1920x1080' ? 'selected' : ''}>1920x1080 (16:9 Hero)</option>
-                            <option value="1600x900" ${scene.suggested_dimensions === '1600x900' ? 'selected' : ''}>1600x900 (16:9 Standard)</option>
-                            <option value="1200x800" ${scene.suggested_dimensions === '1200x800' ? 'selected' : ''}>1200x800 (3:2 Inline)</option>
-                            <option value="1200x1200" ${scene.suggested_dimensions === '1200x1200' ? 'selected' : ''}>1200x1200 (1:1 Square)</option>
-                            <option value="1080x1920">1080x1920 (9:16 Portrait)</option>
-                        </select>
+    <option value="1920x1080" ${scene.suggested_dimensions === '1920x1080' ? 'selected' : ''}>1920x1080 (16:9 Hero - HD)</option>
+    <option value="1600x900" ${scene.suggested_dimensions === '1600x900' ? 'selected' : ''}>1600x900 (16:9 Standard)</option>
+    <option value="1200x800" ${scene.suggested_dimensions === '1200x800' ? 'selected' : ''}>1200x800 (3:2 Inline)</option>
+    <option value="1200x1200" ${scene.suggested_dimensions === '1200x1200' ? 'selected' : ''}>1200x1200 (1:1 Square)</option>
+    <option value="1024x1024">1024x1024 (1:1 Fast)</option>
+</select>
                     </div>
                     
                     <div class="mb-3">
